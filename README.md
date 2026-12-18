@@ -1,11 +1,21 @@
-# VAYNEX — Backend Prototype
+# vaynex
 
-**Agentic AI Public Infrastructure Intelligence Platform**
+[![CI](https://github.com/johnnikhil77/vaynex/actions/workflows/ci.yml/badge.svg)](https://github.com/johnnikhil77/vaynex/actions/workflows/ci.yml)
 
-Vaynex is a decision-support intelligence layer that connects infrastructure,
-public services, their dependencies, live events, incidents, risk analysis and
-AI intelligence, and turns them into prioritised recommendations for an
-authorized human operator.
+A decision-support API and operator console for public-infrastructure incidents. An incoming event is placed in
+an infrastructure dependency graph, its cascading impact is scored by a deterministic risk engine, and a
+recommendation is produced for a human operator, who accepts or rejects it. Every decision is written to an
+append-only audit log.
+
+> **Status: working prototype, demo data only.** Backend: 77 tests (45 unit, 32 integration against PostgreSQL +
+> PostGIS); the integration tests run in CI against a migrated schema. Frontend: lint and production build in CI,
+> no automated tests. Never deployed, never load-tested, never connected to a real data source. See
+> [What was not verified](#what-was-not-verified).
+
+**What the "AI" step is.** One Chat Completions call per incident (`packages/intelligence/openai_provider.py`),
+used only when `OPENAI_API_KEY` is set, with a deterministic template provider as the default and as the fallback
+on any error. There is no agent loop, tool use or planning; risk scores and recommendations do not depend on the
+LLM.
 
 > **Advisory only.** Vaynex never controls physical infrastructure. Every
 > recommendation must be accepted or rejected by a human operator, and every
@@ -33,7 +43,10 @@ Event → Infrastructure context → Dependency analysis → Incident detection 
 11. [Simulation demo](#simulation-demo)
 12. [Frontend integration](#frontend-integration)
 13. [Testing](#testing)
-14. [Troubleshooting](#troubleshooting)
+14. [Security notes](#security-notes)
+15. [Evaluation](#evaluation)
+16. [What was not verified](#what-was-not-verified)
+17. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -69,8 +82,9 @@ More detail: [`docs/architecture.md`](docs/architecture.md).
 ## Folder structure
 
 ```
-vaynex-backend/
+vaynex/
 ├── apps/api/                  FastAPI application
+├── apps/web/                  Next.js operator console
 │   ├── main.py                app factory (create_app) + lifespan
 │   ├── core/                  config, logging, errors, middleware, security, cache
 │   ├── dependencies/          DB session, auth / role dependencies
@@ -109,7 +123,7 @@ vaynex-backend/
 Requirements: Docker Desktop (Compose v2.24+).
 
 ```bash
-cd vaynex-backend
+cd vaynex
 cp .env.example .env          # optional – defaults work for local demo
 docker compose up --build
 ```
@@ -354,14 +368,59 @@ docker compose exec api pytest    # inside the stack (uses vaynex_test database)
 ```
 
 Integration tests use the `vaynex_test` database (`TEST_DATABASE_URL`) and are
-**skipped automatically** if it is unreachable. Tables are recreated at session
-start and truncated before each test. Set `VAYNEX_TEST_USE_EXISTING_SCHEMA=1` to
-test against a schema created by `alembic upgrade head` instead.
+**skipped automatically** if it is unreachable (set `VAYNEX_REQUIRE_INTEGRATION_DB=1`
+to fail instead, as CI does). Tables are recreated at session start and truncated
+before each test. Set `VAYNEX_TEST_USE_EXISTING_SCHEMA=1` to test against a schema
+created by `alembic upgrade head` instead (CI does this, so the migration is tested
+too).
 
-Suite: 64 tests (32 unit, 32 integration) covering auth, hashing, JWT, roles,
-risk engine, AI providers, scenarios, graph propagation, every resource API,
-event pipeline, incidents, operator decisions, simulation, dashboard caching
-and Redis-down degradation.
+Suite: 77 tests (45 unit, 32 integration) covering settings validation, auth,
+hashing, JWT, roles, risk engine, AI providers (HTTP mocked), scenarios, graph
+propagation, every resource API, event pipeline, incidents, operator decisions,
+simulation, dashboard caching and Redis-down degradation.
+
+```bash
+ruff check . && ruff format --check .
+cd apps/web && npm ci && npm run lint && npm run build
+```
+
+## Security notes
+
+| Control | Where | Tested |
+|---|---|---|
+| Argon2id password hashing | `packages/security/password.py` | unit |
+| HS256 JWT with `exp`, `iss`, `jti` | `packages/security/jwt.py` | unit |
+| Role checks (VIEWER < OPERATOR < ADMIN); self-registration always creates VIEWER | `apps/api/dependencies/auth.py` | integration |
+| Startup refuses the default or a short (< 32 chars) `JWT_SECRET_KEY` when `ENVIRONMENT=production` | `apps/api/core/config.py` | unit |
+| Secrets are `SecretStr` and never appear in `repr` | `apps/api/core/config.py` | unit |
+| CORS allow-list | `CORS_ALLOWED_ORIGINS` | unit (parsing only) |
+| Only allow-listed event payload keys are sent to the LLM | `apps/api/services/intelligence_service.py` (`_SAFE_PAYLOAD_KEYS`) | not tested |
+
+Known gaps: no rate limiting or login lockout, no token revocation or refresh tokens, no MFA. The demo-account
+passwords are hard-coded in `apps/web/src/app/login/page.tsx` for the demo login screen, so they ship in the
+frontend bundle; they are development seed values and the seed script refuses to create the accounts when
+`ENVIRONMENT=production`.
+
+## Evaluation
+
+There is no checked-in evaluation harness, so there are no performance or quality numbers.
+
+| Measurement | Result |
+|---|---|
+| API latency and throughput | Not yet benchmarked |
+| Risk-engine agreement with expert-labelled incidents | Not yet benchmarked (no labelled data) |
+| Recommendation usefulness to operators | Not yet benchmarked |
+| LLM analysis quality vs the template provider | Not yet benchmarked |
+
+## What was not verified
+
+- **The Docker Compose stack** (`docker compose up --build`) and the Quick start and Simulation demo commands
+  above were not run for this revision. CI runs the API in-process against PostGIS and Redis service containers.
+- **The OpenAI provider against the real API.** It is tested only with `httpx.MockTransport`.
+- **The frontend's behaviour.** CI lints and builds it; no component, end-to-end or accessibility tests exist.
+- **Load, concurrency and failure behaviour** beyond the Redis-down test.
+- **The risk-engine weights.** They are hand-set, not fitted or validated against real incidents.
+- **Real data.** All infrastructure, services and dependencies are seeded demo data for one city.
 
 ## Troubleshooting
 
@@ -383,3 +442,7 @@ and Redis-down degradation.
 Future roadmap (intentionally **not** in this prototype): streaming ingestion
 (Kafka), background workers, multi-tenant RBAC, SSO/MFA, notification
 channels, knowledge graph, real government/SCADA integrations.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
