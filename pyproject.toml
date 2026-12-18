@@ -32,7 +32,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["apps*", "packages*", "tools*"]
+include = ["apps*", "packages*"]
 
 [tool.setuptools.package-data]
 "packages.database" = ["alembic/*.mako", "alembic/versions/*.py"]
