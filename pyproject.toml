@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vaynex-backend"
 version = "0.1.0"
-description = "Vaynex - Agentic AI Public Infrastructure Intelligence Platform (prototype backend)"
+description = "Vaynex: decision-support API for public-infrastructure incidents (prototype)"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Proprietary - hackathon prototype" }
+license = { text = "MIT" }
 dependencies = [
     "fastapi>=0.115,<1.0",
     "uvicorn[standard]>=0.30,<1.0",

@@ -25,7 +25,7 @@ from packages.intelligence import build_ai_provider
 logger = logging.getLogger("vaynex")
 
 DESCRIPTION = f"""
-**Vaynex** is an Agentic AI Public Infrastructure Intelligence Platform.
+**Vaynex** is a decision-support API for public-infrastructure incidents.
 
 It connects infrastructure, public services, dependencies, events, incidents,
 risk analysis and AI intelligence into recommendations for authorized human

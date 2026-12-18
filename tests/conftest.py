@@ -10,6 +10,9 @@ Environment variables:
   VAYNEX_TEST_USE_EXISTING_SCHEMA=1
                       use a schema already created by `alembic upgrade head`
                       instead of create_all (tables are still truncated per test)
+  VAYNEX_REQUIRE_INTEGRATION_DB=1
+                      fail instead of skip when the test database is unreachable
+                      (set in CI, so a broken service cannot pass as "skipped")
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from packages.security.password import hash_password
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "postgresql+asyncpg://vaynex:vaynex@localhost:5433/vaynex_test")
 TEST_REDIS_URL = os.getenv("TEST_REDIS_URL", "redis://localhost:6380/15")
 USE_EXISTING_SCHEMA = os.getenv("VAYNEX_TEST_USE_EXISTING_SCHEMA", "0") == "1"
+REQUIRE_INTEGRATION_DB = os.getenv("VAYNEX_REQUIRE_INTEGRATION_DB", "0") == "1"
 TEST_JWT_SECRET = "test-secret-key-that-is-long-enough-for-hs256"
 
 TABLES = (
@@ -84,7 +88,10 @@ async def _prepare_schema() -> str | None:
 def database_ready() -> None:
     error = asyncio.run(_prepare_schema())
     if error:
-        pytest.skip(f"Integration database unavailable ({TEST_DATABASE_URL}): {error}")
+        message = f"Integration database unavailable ({TEST_DATABASE_URL}): {error}"
+        if REQUIRE_INTEGRATION_DB:
+            pytest.fail(message)
+        pytest.skip(message)
 
 
 async def _truncate() -> None:
